@@ -6,6 +6,7 @@ import {
   HeadObjectCommand,
 } from '@aws-sdk/client-s3'
 import sharp from 'sharp'
+import { revalidatePath } from 'next/cache'
 
 // Env vars needed (in .env.local and Vercel):
 //   FILEBASE_ACCESS_KEY_ID
@@ -261,7 +262,7 @@ export async function POST(request: NextRequest) {
         note: note,
       })
     }
-
+revalidatePath('/admin/moderation')
     return NextResponse.json({ success: true })
 
   } catch (error) {
