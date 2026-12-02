@@ -218,6 +218,7 @@ export async function POST(request: NextRequest) {
           },
           body: JSON.stringify({ event_type: 'publish' }),
         })
+        if (!res.ok) console.error('Publish dispatch failed:', res.status, await res.text())
       } catch (dispatchError) {
         console.error('Publish dispatch failed:', dispatchError)
       }
