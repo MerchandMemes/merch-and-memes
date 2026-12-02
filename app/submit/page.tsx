@@ -109,7 +109,8 @@ export default function SubmitPage() {
       img.src = objectUrl
     })
   }
-const isHeic = (f: File) => /image\/hei[cf]/i.test(f.type) || /\.(heic|heif)$/i.test(f.name)
+
+  const isHeic = (f: File) => /image\/hei[cf]/i.test(f.type) || /\.(heic|heif)$/i.test(f.name)
 
   const toUploadable = async (input: File): Promise<File> => {
     if (!isHeic(input)) return input
