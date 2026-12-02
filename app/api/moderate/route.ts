@@ -263,7 +263,7 @@ export async function POST(request: NextRequest) {
         note: note,
       })
     }
-revalidatePath('/admin/moderation')
+    revalidatePath('/admin/moderation')
     return NextResponse.json({ success: true })
 
   } catch (error) {
