@@ -391,11 +391,13 @@ a document glyph in grids instead of a broken image.
 no larger original is retained.
 *Status: Shipped, by design.* Keeps pins small and predictable.
 
-**FR3.8 HEIC.** Accepted at the input, but conversion happens in-browser through
-canvas, so behaviour depends on the browser's HEIC decoder. Safari handles it;
-Chromium historically does not.
-*Status: Partial.* Worth confirming on a Chromium browser with a real HEIC file
-before promoting HEIC in the helper text.
+**FR3.8 HEIC.** Accepted at the input and converted to JPEG in the browser before
+anything is previewed or sent, through a lazily-loaded `heic2any` decoder that only
+downloads when a HEIC is actually selected. Conversion happens at selection, so the
+thumbnail renders in every browser and the file reaching the server is already
+JPEG. A failed conversion passes the original through unchanged.
+*Status: Shipped — verified 2026-12-02: iPhone HEIC uploaded in Chrome, stored in
+staging as `.jpg`, preview rendered.*
 
 ### FR4 — Moderation
 
@@ -977,9 +979,6 @@ Sentry instrumentation; logo with real alpha at 32 KB.
 
 ### Phase 2 — Near-term hardening
 
-- Verify HEIC on Chromium, then either fix or drop it from the helper text.
-- 404 handling on the ENS host — A13 is Partial, the gateway answers before the
-  bundle is consulted.
 - Sentry auth token so stack traces are not minified.
 - Monitor the three expiring dependencies in §13.4.
 - Watch the Pinata free-tier ceiling of 500 files. At roughly two objects per
@@ -991,6 +990,8 @@ Sentry instrumentation; logo with real alpha at 32 KB.
 - Point a conventional domain at the bundle, keeping the ENS name canonical via
   `rel=canonical`. Gives a real `robots.txt`, a submittable sitemap and a host
   search engines trust.
+  - Host-level 404 handling, once the bundle is served by a host that consults it
+    (A13).
 - Submit the sitemap to Search Console and Bing.
 - Citation block on artefact pages.
 - Full-text search over titles and descriptions with Postgres FTS.
@@ -1163,7 +1164,7 @@ contributor story, reactions, corrections, comments, licence block.
 **`/submit`** — multi-file input, compression, limits, duplicate guard, optional
 credit, rights declaration, success screen carrying the reference code and status
 URL.
-*Gap:* HEIC unverified on Chromium.
+*Gap:* none open.
 
 **`/status`** — code field, lookup, per-status rendering with the note on rejection and a link when published.
 *Gap:* renders empty until JS runs.
@@ -1180,7 +1181,7 @@ URL.
 
 **404** — branded page with a 404, an explanation and links to browse, contribute
 and status. Reached on Vercel; not reached on the ENS host, where the gateway
-answers unknown paths itself before the bundle is consulted.
+answers unknown paths itself before the bundle is consulted. Accepted; see A13.
 
 ## Appendix — Open Items
 
@@ -1193,16 +1194,16 @@ Carried from v2.5 with current status. Phase references point at §16.
 | A3 | Legal review of the liability clause (§9 terms) | Open |
 | A4 | Written recovery procedure | Closed 2026-11-26 — docs/recovery.md |
 | A5 | Correction alert email | Closed 2026-11-26 |
-| A6 | HEIC behaviour on Chromium | Phase 2 |
+| A6 | HEIC behaviour on Chromium | Closed 2026-12-02 — converted at selection via heic2any; verified in Chrome, stored as .jpg |
 | A7 | `og.png` recompression | Closed 2026-11-26 — replaced by a 101 KB `og.jpg` at 1280×720 |
 | A8 | Scaffold file removal from `public/` | Closed 2026-11-26 |
 | A9 | Delete the two legacy test artefacts — they store old Supabase URLs and render broken | Closed 2026-11-25 |
 | A10 | Remove `/sentry-example-page` and `/api/sentry-example-api` | Closed — routes were already absent |
 | A11 | Terms §5 hosting description | Closed 2026-11-25 |
 | A12 | Terms §8 registration claim | Closed 2026-11-25 |
-| A13 | Styled 404 | Partial — works on Vercel; eth.limo resolves unknown paths at the gateway and never reaches 404.html |
+| A13 | Styled 404 | Closed 2026-12-02 — accepted. The gateway answers unknown paths itself before the bundle is consulted, so 404.html is unreachable on that host; the branded page still serves on Vercel. Revisit with a conventional domain (Phase 3) |
 | A14 | Sentry auth token | Closed 2026-11-27 — verified run 38, release 52328b4, 307 files uploaded, "Successfully uploaded source maps to Sentry" |
 | A15 | Second pinning provider | Closed 2026-11-26 — Pinata, all 54 media objects pinned |
 | A16 | Public audit log | Phase 3 |
-
+| A17 | Admin routes on the ENS host | Closed 2026-12-02 — accepted. `/admin/*` returns the gateway's "Resource Not Found"; moderation is Vercel-only by design (FR1.3) and the notification email links to the API host |
 
