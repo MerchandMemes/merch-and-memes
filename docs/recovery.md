@@ -110,3 +110,25 @@ What cannot be recovered
 The database. Submissions, comments, reactions, corrections and the moderation
 log live in Supabase and are not in the bundle. The pages render the data they
 were built with, so the archive survives — but new contributions do not.
+
+5. Things that expire
+
+Each of these fails quietly. Check them quarterly; none of them announce
+themselves when they lapse.
+
+GITHUB_DISPATCH_TOKEN — Vercel, Production only. Fine-grained token, Contents
+read and write, scoped to this repository alone. Expires 2027-12-02. The value
+is shown once at creation and cannot be read back afterwards; if it is lost,
+generate a new one and update Vercel in the same sitting.
+
+When it lapses, approval still works and the artefact still appears on the
+Vercel domain, which is what makes it easy to miss. Nothing rebuilds, the ENS
+record stops tracking the archive, and the canonical site silently freezes.
+Tell-tale: no new run in Actions after an approval. Check the Vercel log for
+"Publish dispatch failed" and its status code.
+
+CI wallet 0xee9876160e52f571dA56E26162Ae05a6c72DE95D — needs ETH for the repoint
+transaction. Top up when it falls below 0.005 ETH.
+
+FILEBASE_IPFS_TOKEN — used by the pin step. Treat a failing pin step as a lapsed
+token rather than a network fault.
