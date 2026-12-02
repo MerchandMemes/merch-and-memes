@@ -979,7 +979,6 @@ Sentry instrumentation; logo with real alpha at 32 KB.
 
 ### Phase 2 — Near-term hardening
 
-- Sentry auth token so stack traces are not minified.
 - Monitor the three expiring dependencies in §13.4.
 - Watch the Pinata free-tier ceiling of 500 files. At roughly two objects per
   artefact it arrives around 220 artefacts, after which a paid tier or a third
