@@ -209,7 +209,7 @@ export async function POST(request: NextRequest) {
       // Rebuild the public shell and repoint ENS. A failure here must not
       // undo the approval, so it is swallowed.
       try {
-        await fetch('https://api.github.com/repos/MerchandMemes/merch-and-memes/dispatches', {
+        const res = await fetch('https://api.github.com/repos/MerchandMemes/merch-and-memes/dispatches', {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${process.env.GITHUB_DISPATCH_TOKEN}`,
