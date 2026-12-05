@@ -205,9 +205,9 @@ export default function BrowseClient({
                       <div style={{ background: 'transparent' }}>
                         <div style={{ aspectRatio: '1', position: 'relative', overflow: 'hidden', borderRadius: '10px' }}>
                           {artefact.thumb ? (
-  <img src={`https://ipfs.filebase.io/ipfs/${artefact.thumb}`} alt={artefact.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+  <img src={`https://gateway.pinata.cloud/ipfs/${artefact.thumb}`} alt={artefact.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
 ) : artefact.cid && artefact.mime !== 'application/pdf' ? (
-  <img src={`https://ipfs.filebase.io/ipfs/${artefact.cid}`} alt={artefact.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+  <img src={`https://gateway.pinata.cloud/ipfs/${artefact.cid}`} alt={artefact.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
 ) : (
   <span style={{ fontSize: '2.5rem' }}>📄</span>
 )}
