@@ -33,10 +33,14 @@ jobs:
 
       - name: Read current root
         id: read-root
+        env:
+          ENS_NAME: ${{ secrets.ENS_NAME }}
+          ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
         run: |
-          node scripts/read-contenthash.mjs merchandmemes.eth > "$RUNNER_TEMP/current-root.txt"
-          cat "$RUNNER_TEMP/current-root.txt"
-          echo "cid=$(cat "$RUNNER_TEMP/current-root.txt")" >> "$GITHUB_OUTPUT"
+          node scripts/read-contenthash.mjs "$ENS_NAME" > root.txt
+          cat root.txt
+          echo "cid=$(cat root.txt)" >> "$GITHUB_OUTPUT"
+          rm root.txt
 
       - name: Pin bundle to Pinata
         id: pin
@@ -47,8 +51,11 @@ jobs:
 
       - name: Point ENS at new root
         env:
-          CI_WALLET_PRIVATE_KEY: ${{ secrets.CI_WALLET_PRIVATE_KEY }}
-        run: node scripts/set-contenthash.mjs merchandmemes.eth "${{ steps.pin.outputs.cid }}"
+          CID: ${{ steps.pin.outputs.cid }}
+          ENS_NAME: ${{ secrets.ENS_NAME }}
+          ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
+          ENS_UPDATER_PRIVATE_KEY: ${{ secrets.ENS_UPDATER_PRIVATE_KEY }}
+        run: node scripts/set-contenthash.mjs
 
       - name: Commit new root
         run: |
