@@ -49,7 +49,7 @@ export async function generateMetadata({
   )[0]
   const previewCid = primary?.thumb_cid || primary?.ipfs_cid
   const image = previewCid
-    ? `https://ipfs.filebase.io/ipfs/${previewCid}`
+    ? `https://gateway.pinata.cloud/ipfs/${previewCid}`
     : undefined
   const description = (
     data.description ||
