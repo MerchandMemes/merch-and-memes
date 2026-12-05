@@ -48,9 +48,11 @@ if (PREVIOUS) {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${JWT}`, 'User-Agent': UA },
   })
-  console.log(`unpin ${PREVIOUS} -> ${res.status}`)
-  if (res.status === 403) {
-    console.warn('unpin denied: the Pinata key needs unpin permission')
+  const text = await res.text()
+  console.log(`unpin ${PREVIOUS} -> ${res.status} ${text.slice(0, 200)}`)
+  if (!res.ok) {
+    console.error('unpin failed — the key needs the legacy unpin permission')
+    process.exit(1)
   }
 }
 
