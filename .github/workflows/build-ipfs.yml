@@ -3,7 +3,8 @@ name: Build IPFS shell
 on:
   workflow_dispatch:
   repository_dispatch:
-    types: [publish]
+    types:
+      - publish
 
 jobs:
   build:
@@ -31,9 +32,11 @@ jobs:
 
       - name: Read current root
         id: prev
-        run: echo "cid=$(node scripts/read-contenthash.mjs merchandmemes.eth | sed -n 's/^CID: //p')" >> "$GITHUB_OUTPUT"
         env:
           ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
+        run: |
+          cid=$(node scripts/read-contenthash.mjs merchandmemes.eth | sed -n 's/^CID: //p')
+          echo "cid=$cid" >> "$GITHUB_OUTPUT"
 
       - name: Pin the new bundle to Pinata
         id: pin
