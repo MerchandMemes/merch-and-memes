@@ -23,7 +23,7 @@ export default function ArtefactGallery({
       <div style={{ aspectRatio: '1', overflow: 'hidden', background: '#f0f0f0' }}>
         {current?.ipfs_cid ? (
           <img
-            src={`https://ipfs.filebase.io/ipfs/${current.ipfs_cid}`}
+            src={`https://gateway.pinata.cloud/ipfs/${current.ipfs_cid}`}
             alt={title}
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
@@ -47,7 +47,7 @@ export default function ArtefactGallery({
             >
               {img.ipfs_cid && (
                 <img
-                  src={`https://ipfs.filebase.io/ipfs/${img.ipfs_cid}`}
+                  src={`https://gateway.pinata.cloud/ipfs/${img.ipfs_cid}`}
                   alt=""
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
