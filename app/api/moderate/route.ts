@@ -1,64 +1,34 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
-import {
-  S3Client,
-  PutObjectCommand,
-  HeadObjectCommand,
-} from '@aws-sdk/client-s3'
 import sharp from 'sharp'
 import { revalidatePath } from 'next/cache'
 
 // Env vars needed (in .env.local and Vercel):
-//   FILEBASE_ACCESS_KEY_ID
-//   FILEBASE_SECRET_ACCESS_KEY
-//   FILEBASE_BUCKET_NAME
+//   PINATA_JWT
 //
-// Filebase exposes an S3-compatible API. When the target bucket is configured
-// as an IPFS-network bucket, each PutObject is automatically pinned to IPFS,
-// and the resulting CID is attached as object metadata ("cid"), retrievable
-// via HeadObject.
-const filebase = new S3Client({
-  region: 'auto',
-  endpoint: 'https://s3.filebase.io',
-  forcePathStyle: true,
-  credentials: {
-    accessKeyId: process.env.FILEBASE_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.FILEBASE_SECRET_ACCESS_KEY!,
-  },
-  requestChecksumCalculation: 'WHEN_REQUIRED',
-  responseChecksumValidation: 'WHEN_REQUIRED',
-})
+// Media is pinned to Pinata on approval. Filebase is no longer in this path.
 
-const FILEBASE_BUCKET = process.env.FILEBASE_BUCKET_NAME!
-
-// Second pinner. Best-effort: Pinata failing must never abort an approval,
-// because Filebase already holds the object and its CID is recorded.
-// Bytes are uploaded rather than the bare hash because pin-by-CID is paid;
-// identical bytes hash to the identical CID, so the recorded CID is unchanged.
-async function pinToPinata(data: Buffer, cid: string, ext: string) {
+// Uploads bytes to Pinata and returns the CID it assigns.
+// Throws on failure so an approval aborts rather than publishing without media.
+async function pinToPinata(data: Buffer, name: string, contentType: string): Promise<string> {
   const jwt = process.env.PINATA_JWT
-  if (!jwt) return
-  try {
-    const form = new FormData()
-    form.append('file', new Blob([new Uint8Array(data)]), `${cid}.${ext}`)
-    form.append('pinataMetadata', JSON.stringify({ name: `merchmemes-${cid}` }))
+  if (!jwt) throw new Error('PINATA_JWT is not set')
 
-    const res = await fetch('https://api.pinata.cloud/pinning/pinFileToIPFS', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${jwt}` },
-      body: form,
-    })
-    if (!res.ok) {
-      console.error('Pinata pin failed:', res.status, await res.text())
-      return
-    }
-    const body = await res.json()
-    if (body?.IpfsHash && body.IpfsHash !== cid) {
-      console.error('Pinata returned a different CID:', body.IpfsHash, 'expected', cid)
-    }
-  } catch (pinError) {
-    console.error('Pinata pin error:', pinError)
-  }
+  const form = new FormData()
+  form.append('file', new Blob([new Uint8Array(data)], { type: contentType }), name)
+  form.append('pinataMetadata', JSON.stringify({ name: `merchmemes-${name}` }))
+
+  const res = await fetch('https://api.pinata.cloud/pinning/pinFileToIPFS', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${jwt}` },
+    body: form,
+  })
+  const body = await res.text()
+  if (!res.ok) throw new Error(`Pinata upload failed: ${res.status} ${body}`)
+
+  const parsed = JSON.parse(body)
+  if (!parsed?.IpfsHash) throw new Error('Pinata returned no CID')
+  return parsed.IpfsHash
 }
 
 export async function POST(request: NextRequest) {
@@ -96,33 +66,12 @@ export async function POST(request: NextRequest) {
           )
         }
 
-        // The Filebase object key equals the staging path (kept on the row for later deletion)
+        // The staging path doubles as the object name, so the original stays locatable
         const key = asset.staging_path
         const buffer = Buffer.from(await fileData.arrayBuffer())
 
         try {
-          // Upload to Filebase, which pins to IPFS on IPFS-network buckets
-          await filebase.send(
-            new PutObjectCommand({
-              Bucket: FILEBASE_BUCKET,
-              Key: key,
-              Body: buffer,
-              ContentType: fileData.type || 'application/octet-stream',
-            })
-          )
-
-          // Retrieve the CID Filebase assigned to the pinned object
-          const head = await filebase.send(
-            new HeadObjectCommand({
-              Bucket: FILEBASE_BUCKET,
-              Key: key,
-            })
-          )
-          const cid = head.Metadata?.cid
-
-          if (!cid) {
-            throw new Error('Filebase did not return a CID for the uploaded object')
-          }
+          const cid = await pinToPinata(buffer, key, fileData.type || 'application/octet-stream')
 
           console.log('IPFS CID:', cid, 'for media asset:', asset.id)
 
@@ -135,8 +84,8 @@ export async function POST(request: NextRequest) {
           if (updateError) {
             throw updateError
           }
-          await pinToPinata(buffer, cid, 'jpg')
-// Grid thumbnail, best-effort. A failure here must not block the
+
+          // Grid thumbnail, best-effort. A failure here must not block the
           // approval: the artefact page uses the original, and grids fall back
           // to it whenever thumb_cid is null.
           try {
@@ -145,38 +94,24 @@ export async function POST(request: NextRequest) {
               .webp({ quality: 72 })
               .toBuffer()
 
-            const thumbKey = `${key}.thumb.webp`
-            await filebase.send(
-              new PutObjectCommand({
-                Bucket: FILEBASE_BUCKET,
-                Key: thumbKey,
-                Body: thumb,
-                ContentType: 'image/webp',
-              })
-            )
-            const thumbHead = await filebase.send(
-              new HeadObjectCommand({ Bucket: FILEBASE_BUCKET, Key: thumbKey })
-            )
-            const thumbCid = thumbHead.Metadata?.cid
+            const thumbCid = await pinToPinata(thumb, `${key}.thumb.webp`, 'image/webp')
 
-            if (thumbCid) {
-              await supabase
-                .from('media_assets')
-                .update({ thumb_cid: thumbCid })
-                .eq('id', asset.id)
-              await pinToPinata(thumb, thumbCid, 'webp')
-            }
+            await supabase
+              .from('media_assets')
+              .update({ thumb_cid: thumbCid })
+              .eq('id', asset.id)
           } catch (thumbError) {
             console.error('Thumbnail generation failed:', thumbError)
           }
+
           // Remove from staging only once the upload and CID are confirmed
           await supabase.storage.from('staging').remove([asset.staging_path])
-        } catch (filebaseError) {
+        } catch (mediaError) {
           // Abort the approval rather than publish with a broken or missing image.
           // Images already pinned keep their CID and are skipped on retry.
-          console.error('Filebase upload failed:', filebaseError)
+          console.error('Media upload failed:', mediaError)
           return NextResponse.json(
-            { error: 'Filebase upload failed. Approval aborted; submission remains pending.' },
+            { error: 'Media upload failed. Approval aborted; submission remains pending.' },
             { status: 502 }
           )
         }
@@ -263,6 +198,7 @@ export async function POST(request: NextRequest) {
         note: note,
       })
     }
+
     revalidatePath('/admin/moderation')
     return NextResponse.json({ success: true })
 
