@@ -1,4 +1,5 @@
-import { readdir, readFile, appendFileSync } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
+import { appendFileSync } from 'node:fs'
 import path from 'node:path'
 
 const JWT = process.env.PINATA_JWT
