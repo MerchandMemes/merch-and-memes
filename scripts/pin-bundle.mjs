@@ -7,6 +7,13 @@ const PREVIOUS = process.env.PREVIOUS_CID || ''
 const ROOT = 'out'
 const FOLDER = 'shell'
 const API = 'https://api.pinata.cloud'
+const UA = 'merchandmemes-builder/1.0'
+
+const GATEWAYS = [
+  'https://dweb.link/ipfs/',
+  'https://ipfs.io/ipfs/',
+  'https://trustless-gateway.link/ipfs/',
+]
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -45,7 +52,7 @@ if (!JWT) {
 if (PREVIOUS) {
   const res = await fetch(`${API}/pinning/unpin/${PREVIOUS}`, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${JWT}` },
+    headers: { Authorization: `Bearer ${JWT}`, 'User-Agent': UA },
   })
   console.log(`unpin ${PREVIOUS} -> ${res.status}`)
   if (res.status === 403) {
@@ -72,7 +79,7 @@ for (const file of files) {
 
 const res = await fetch(`${API}/pinning/pinFileToIPFS`, {
   method: 'POST',
-  headers: { Authorization: `Bearer ${JWT}` },
+  headers: { Authorization: `Bearer ${JWT}`, 'User-Agent': UA },
   body: form,
 })
 const body = await res.text()
@@ -90,17 +97,21 @@ if (!cid) {
 console.log(`CID=${cid}`)
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cid=${cid}\n`)
 
-// Wait until the root actually serves before the ENS record is touched.
+// Wait until the root actually serves somewhere before the ENS record is
+// touched. Pinata's shared gateway refuses HTML, so it is not in this list.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 for (let attempt = 0; attempt < 30; attempt++) {
-  try {
-    const check = await fetch(`https://gateway.pinata.cloud/ipfs/${cid}/`, {
-      signal: AbortSignal.timeout(15000),
-    })
-    console.log(`gateway -> ${check.status}`)
-    if (check.ok) process.exit(0)
-  } catch (err) {
-    console.log(`gateway -> ${err.message}`)
+  for (const gateway of GATEWAYS) {
+    try {
+      const check = await fetch(`${gateway}${cid}/`, {
+        headers: { 'User-Agent': UA },
+        signal: AbortSignal.timeout(15000),
+      })
+      console.log(`${gateway} -> ${check.status}`)
+      if (check.ok) process.exit(0)
+    } catch (err) {
+      console.log(`${gateway} -> ${err.message}`)
+    }
   }
   await sleep(10000)
 }
