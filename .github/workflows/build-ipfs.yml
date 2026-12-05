@@ -18,10 +18,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: @v5
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: @v5
         with:
           node-version: 20
 
@@ -31,19 +31,16 @@ jobs:
       - name: Read current root
         id: read-root
         run: |
-          node scripts/read-contenthash.mjs merchandmemes.eth > current-root.txt
-          cat current-root.txt
-          echo "cid=$(cat current-root.txt)" >> "$GITHUB_OUTPUT"
+          node scripts/read-contenthash.mjs merchandmemes.eth > "$RUNNER_TEMP/current-root.txt"
+          cat "$RUNNER_TEMP/current-root.txt"
+          echo "cid=$(cat "$RUNNER_TEMP/current-root.txt")" >> "$GITHUB_OUTPUT"
 
       - name: Pin bundle to Pinata
         id: pin
         env:
           PINATA_JWT: ${{ secrets.PINATA_JWT }}
           PREVIOUS_CID: ${{ steps.read-root.outputs.cid }}
-        run: |
-          node scripts/pin-bundle.mjs > new-cid.txt
-          cat new-cid.txt
-          echo "cid=$(cat new-cid.txt)" >> "$GITHUB_OUTPUT"
+        run: node scripts/pin-bundle.mjs
 
       - name: Point ENS at new root
         env:
