@@ -1,60 +1,67 @@
-name: Build IPFS shell
+name: Build IPFS bundle
 
 on:
-  workflow_dispatch:
   repository_dispatch:
-    types:
-      - publish
+    types: [artefact-approved]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ipfs
+  cancel-in-progress: false
 
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          node-version: 20
 
-      - run: npm ci
-
-      - run: npm i --no-save viem
-
-      - run: npm run build:ipfs
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          NEXT_PUBLIC_API_BASE: https://merch-and-memes.vercel.app
-          NEXT_PUBLIC_SITE_URL: https://merchandmemes.eth.limo
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      - name: Install dependencies
+        run: npm ci
 
       - name: Read current root
-        id: prev
-        env:
-          ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
+        id: read-root
         run: |
-          cid=$(node scripts/read-contenthash.mjs merchandmemes.eth | sed -n 's/^CID: //p')
-          echo "cid=$cid" >> "$GITHUB_OUTPUT"
+          node scripts/read-contenthash.mjs merchandmemes.eth > current-root.txt
+          cat current-root.txt
+          echo "cid=$(cat current-root.txt)" >> "$GITHUB_OUTPUT"
 
-      - name: Pin the new bundle to Pinata
+      - name: Pin bundle to Pinata
         id: pin
-        run: node scripts/pin-bundle.mjs
         env:
           PINATA_JWT: ${{ secrets.PINATA_JWT }}
-          PREVIOUS_CID: ${{ steps.prev.outputs.cid }}
+          PREVIOUS_CID: ${{ steps.read-root.outputs.cid }}
+        run: |
+          node scripts/pin-bundle.mjs > new-cid.txt
+          cat new-cid.txt
+          echo "cid=$(cat new-cid.txt)" >> "$GITHUB_OUTPUT"
 
-      - name: Point ENS at the new CID
-        run: node scripts/set-contenthash.mjs
+      - name: Point ENS at new root
         env:
-          CID: ${{ steps.pin.outputs.cid }}
-          ENS_NAME: ${{ secrets.ENS_NAME }}
-          ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
-          ENS_UPDATER_PRIVATE_KEY: ${{ secrets.ENS_UPDATER_PRIVATE_KEY }}
+          CI_WALLET_PRIVATE_KEY: ${{ secrets.CI_WALLET_PRIVATE_KEY }}
+        run: node scripts/set-contenthash.mjs merchandmemes.eth "${{ steps.pin.outputs.cid }}"
 
-      - uses: actions/upload-artifact@v4
+      - name: Commit new root
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git diff --quiet --cached || git commit -m "Publish ${{ steps.pin.outputs.cid }}"
+          git push
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v4
         with:
           name: ipfs-shell
           path: out
           retention-days: 7
+          if-no-files-found: error
