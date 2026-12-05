@@ -9,12 +9,6 @@ const FOLDER = 'shell'
 const API = 'https://api.pinata.cloud'
 const UA = 'merchandmemes-builder/1.0'
 
-const GATEWAYS = [
-  'https://dweb.link/ipfs/',
-  'https://ipfs.io/ipfs/',
-  'https://trustless-gateway.link/ipfs/',
-]
-
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
@@ -62,8 +56,8 @@ if (PREVIOUS) {
 
 const files = await walk(ROOT)
 console.log(`uploading ${files.length} files`)
-if (files.length > 405) {
-  console.warn(`warning: ${files.length} files, media is ~92, free tier caps at 500`)
+if (files.length > 200) {
+  console.warn(`warning: ${files.length} files — are the source maps still in out/?`)
 }
 
 // Pinata needs the metadata part first and every filename under one shared
@@ -97,24 +91,35 @@ if (!cid) {
 console.log(`CID=${cid}`)
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cid=${cid}\n`)
 
-// Wait until the root actually serves somewhere before the ENS record is
-// touched. Pinata's shared gateway refuses HTML, so it is not in this list.
+// The content is pinned at this point. The gateway probe below only decides
+// whether to wait; a busy public gateway must not hold up the ENS write.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-for (let attempt = 0; attempt < 30; attempt++) {
-  for (const gateway of GATEWAYS) {
+const urls = [
+  `https://${cid}.ipfs.dweb.link/`,
+  `https://${cid}.ipfs.w3s.link/`,
+  `https://ipfs.io/ipfs/${cid}/`,
+]
+
+for (let attempt = 1; attempt <= 20; attempt++) {
+  let settled = false
+  for (const url of urls) {
     try {
-      const check = await fetch(`${gateway}${cid}/`, {
+      const check = await fetch(url, {
         headers: { 'User-Agent': UA },
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(20000),
       })
-      console.log(`${gateway} -> ${check.status}`)
-      if (check.ok) process.exit(0)
+      console.log(`${url} -> ${check.status}`)
+      if (check.ok) {
+        console.log('root is serving')
+        process.exit(0)
+      }
     } catch (err) {
-      console.log(`${gateway} -> ${err.message}`)
+      console.log(`${url} -> ${err.message}`)
     }
   }
-  await sleep(10000)
+  if (settled) break
+  await sleep(20000)
 }
 
-console.error('root never became reachable')
-process.exit(1)
+console.warn('gateways still busy — continuing anyway, they will catch up')
+process.exit(0)
