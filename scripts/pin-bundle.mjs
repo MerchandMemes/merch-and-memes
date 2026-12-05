@@ -5,6 +5,7 @@ import path from 'node:path'
 const JWT = process.env.PINATA_JWT
 const PREVIOUS = process.env.PREVIOUS_CID || ''
 const ROOT = 'out'
+const FOLDER = 'shell'
 const API = 'https://api.pinata.cloud'
 
 const MIME = {
@@ -47,19 +48,27 @@ if (PREVIOUS) {
     headers: { Authorization: `Bearer ${JWT}` },
   })
   console.log(`unpin ${PREVIOUS} -> ${res.status}`)
+  if (res.status === 403) {
+    console.warn('unpin denied: the Pinata key needs unpin permission')
+  }
 }
 
 const files = await walk(ROOT)
 console.log(`uploading ${files.length} files`)
+if (files.length > 405) {
+  console.warn(`warning: ${files.length} files, media is ~92, free tier caps at 500`)
+}
 
+// Pinata needs the metadata part first and every filename under one shared
+// parent folder, otherwise it reports "more than one file or directory".
 const form = new FormData()
+form.append('pinataMetadata', JSON.stringify({ name: `shell-${Date.now()}` }))
+form.append('pinataOptions', JSON.stringify({ cidVersion: 1 }))
 for (const file of files) {
   const rel = path.relative(ROOT, file).split(path.sep).join('/')
   const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream'
-  form.append('file', new Blob([await readFile(file)], { type }), rel)
+  form.append('file', new Blob([await readFile(file)], { type }), `${FOLDER}/${rel}`)
 }
-form.append('pinataOptions', JSON.stringify({ cidVersion: 1 }))
-form.append('pinataMetadata', JSON.stringify({ name: `shell-${Date.now()}` }))
 
 const res = await fetch(`${API}/pinning/pinFileToIPFS`, {
   method: 'POST',
