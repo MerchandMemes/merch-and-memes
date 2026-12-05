@@ -39,8 +39,9 @@ jobs:
         run: |
           node scripts/read-contenthash.mjs "$ENS_NAME" > root.txt
           cat root.txt
-          echo "cid=$(cat root.txt)" >> "$GITHUB_OUTPUT"
-          rm root.txt
+          sed -n 's/^CID: //p' root.txt > cid.txt
+          echo "cid=$(cat cid.txt)" >> "$GITHUB_OUTPUT"
+          rm root.txt cid.txt
 
       - name: Pin bundle to Pinata
         id: pin
