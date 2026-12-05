@@ -1,0 +1,99 @@
+import { readdir, readFile, appendFileSync } from 'node:fs/promises'
+import path from 'node:path'
+
+const JWT = process.env.PINATA_JWT
+const PREVIOUS = process.env.PREVIOUS_CID || ''
+const ROOT = 'out'
+const API = 'https://api.pinata.cloud'
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+  '.txt': 'text/plain',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.map': 'application/json',
+}
+
+async function walk(dir) {
+  const out = []
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...(await walk(full)))
+    else out.push(full)
+  }
+  return out
+}
+
+if (!JWT) {
+  console.error('PINATA_JWT is required')
+  process.exit(1)
+}
+
+// Free the old bundle first. The free tier counts files and two bundles do not
+// fit alongside the media, so the previous root is removed before the new one
+// is uploaded. If the upload then fails, the old root is gone until a re-run.
+if (PREVIOUS) {
+  const res = await fetch(`${API}/pinning/unpin/${PREVIOUS}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${JWT}` },
+  })
+  console.log(`unpin ${PREVIOUS} -> ${res.status}`)
+}
+
+const files = await walk(ROOT)
+console.log(`uploading ${files.length} files`)
+
+const form = new FormData()
+for (const file of files) {
+  const rel = path.relative(ROOT, file).split(path.sep).join('/')
+  const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream'
+  form.append('file', new Blob([await readFile(file)], { type }), rel)
+}
+form.append('pinataOptions', JSON.stringify({ cidVersion: 1 }))
+form.append('pinataMetadata', JSON.stringify({ name: `shell-${Date.now()}` }))
+
+const res = await fetch(`${API}/pinning/pinFileToIPFS`, {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${JWT}` },
+  body: form,
+})
+const body = await res.text()
+
+if (!res.ok) {
+  console.error(`upload failed: ${res.status} ${body.slice(0, 500)}`)
+  process.exit(1)
+}
+
+const cid = JSON.parse(body).IpfsHash
+if (!cid) {
+  console.error('no CID returned')
+  process.exit(1)
+}
+console.log(`CID=${cid}`)
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cid=${cid}\n`)
+
+// Wait until the root actually serves before the ENS record is touched.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+for (let attempt = 0; attempt < 30; attempt++) {
+  try {
+    const check = await fetch(`https://gateway.pinata.cloud/ipfs/${cid}/`, {
+      signal: AbortSignal.timeout(15000),
+    })
+    console.log(`gateway -> ${check.status}`)
+    if (check.ok) process.exit(0)
+  } catch (err) {
+    console.log(`gateway -> ${err.message}`)
+  }
+  await sleep(10000)
+}
+
+console.error('root never became reachable')
+process.exit(1)
