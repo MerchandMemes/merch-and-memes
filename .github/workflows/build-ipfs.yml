@@ -29,31 +29,23 @@ jobs:
           NEXT_PUBLIC_SITE_URL: https://merchandmemes.eth.limo
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
-      - name: Upload shell to Filebase
-        run: node scripts/upload-ipfs.mjs
+      - name: Read current root
+        id: prev
+        run: echo "cid=$(node scripts/read-contenthash.mjs merchandmemes.eth | sed -n 's/^CID: //p')" >> "$GITHUB_OUTPUT"
         env:
-          FILEBASE_ACCESS_KEY_ID: ${{ secrets.FILEBASE_ACCESS_KEY_ID }}
-          FILEBASE_SECRET_ACCESS_KEY: ${{ secrets.FILEBASE_SECRET_ACCESS_KEY }}
-          FILEBASE_BUCKET_NAME: ${{ secrets.FILEBASE_SHELL_BUCKET }}
+          ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
 
-      - name: Generate bucket CID
-        id: cid
-        run: node scripts/bucket-cid.mjs
+      - name: Pin the new bundle to Pinata
+        id: pin
+        run: node scripts/pin-bundle.mjs
         env:
-          FILEBASE_ACCESS_KEY_ID: ${{ secrets.FILEBASE_ACCESS_KEY_ID }}
-          FILEBASE_SECRET_ACCESS_KEY: ${{ secrets.FILEBASE_SECRET_ACCESS_KEY }}
-          FILEBASE_BUCKET_NAME: ${{ secrets.FILEBASE_SHELL_BUCKET }}
-
-      - name: Pin the new CID and verify it resolves
-        run: node scripts/pin-cid.mjs
-        env:
-          CID: ${{ steps.cid.outputs.cid }}
-          FILEBASE_IPFS_TOKEN: ${{ secrets.FILEBASE_IPFS_TOKEN }}
+          PINATA_JWT: ${{ secrets.PINATA_JWT }}
+          PREVIOUS_CID: ${{ steps.prev.outputs.cid }}
 
       - name: Point ENS at the new CID
         run: node scripts/set-contenthash.mjs
         env:
-          CID: ${{ steps.cid.outputs.cid }}
+          CID: ${{ steps.pin.outputs.cid }}
           ENS_NAME: ${{ secrets.ENS_NAME }}
           ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
           ENS_UPDATER_PRIVATE_KEY: ${{ secrets.ENS_UPDATER_PRIVATE_KEY }}
