@@ -28,6 +28,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install viem
+        run: npm i --no-save viem
+
       - name: Read current root
         id: read-root
         run: |
