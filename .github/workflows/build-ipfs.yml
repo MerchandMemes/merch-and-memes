@@ -38,6 +38,9 @@ jobs:
           NEXT_PUBLIC_SITE_URL: https://merchandmemes.eth.limo
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
+      - run: |
+          find out -name '*.map' -delete
+          find out -type f | wc -l
       - name: Read current root
         id: prev
         env:
