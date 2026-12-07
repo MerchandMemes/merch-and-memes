@@ -46,15 +46,20 @@ Every artefact image CID is also visible in the downloaded HTML, so the whole
 archive is recoverable from the bundle alone — no database, no credentials.
 
 Keep it
-Pin it somewhere you control. Any of these take a bare CID:
-
-Pinata — POST https://api.pinata.cloud/pinning/pinByHash
-Filebase — POST https://api.filebase.io/v1/ipfs/pins
-A local node, kept online, with --pin
-Announce it so the network can find you:
+Pin it somewhere you control. `scripts/pin-cid.mjs` does it against Pinata and
+waits until the network reports a provider:
 
 bash
-ipfs routing provide $CID
+CID=bafy... PINATA_JWT=... node scripts/pin-cid.mjs
+
+A local node kept online also works — `ipfs pin add` it, then
+`ipfs routing provide $CID` so the network can find you. Filebase is no longer
+required; its endpoint was `POST https://api.filebase.io/v1/ipfs/pins` if the
+account is ever revived.
+
+Note the account limit: Pinata's free tier allows 500 files, and the bundle is
+about 393 of them. The pin step unpins the previous bundle before each upload
+for that reason. A manual pin outside the pipeline will eat the headroom.
 2. Rebuild from source
 Needs the repository and a database connection.
 
@@ -130,5 +135,8 @@ Tell-tale: no new run in Actions after an approval. Check the Vercel log for
 CI wallet 0xee9876160e52f571dA56E26162Ae05a6c72DE95D — needs ETH for the repoint
 transaction. Top up when it falls below 0.005 ETH.
 
-FILEBASE_IPFS_TOKEN — used by the pin step. Treat a failing pin step as a lapsed
-token rather than a network fault.
+PINATA_JWT — GitHub secret, used by the pin step and by recovery. The key needs
+the legacy pinFileToIPFS, pinByHash and unpin permissions; nothing else. Record
+its expiry date here when it is created. A pin step failing with 403 or 400
+means a lapsed or re-scoped key, not a network fault — check the log line for
+`CURRENT_USER_HAS_NOT_PINNED_CID` or `unpin failed`.
