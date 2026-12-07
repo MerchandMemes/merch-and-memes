@@ -1,24 +1,28 @@
-// Pins the shell root CID so it is announced to the public IPFS network,
-// then waits until the network reports a provider for it.
-// Exits non-zero if the CID never becomes announced.
+// Pins a bare CID to Pinata so it is announced to the public IPFS network,
+// then waits until the network reports a provider for it or a gateway serves
+// it. Exits non-zero if the CID never becomes announced.
+//
+// Note: pinByHash needs the content to be retrievable somewhere already. If
+// nobody is providing the CID, Pinata cannot fetch it and the request fails.
 
 const CID = process.env.CID
-const TOKEN = process.env.FILEBASE_IPFS_TOKEN
+const JWT = process.env.PINATA_JWT
 
-const API = 'https://api.filebase.io/v1/ipfs/pins'
+const API = 'https://api.pinata.cloud'
 const ROUTING = 'https://delegated-ipfs.dev/routing/v1/providers'
+const UA = 'merchandmemes-recovery/1.0'
 const GATEWAYS = [
-  (cid) => `https://dweb.link/ipfs/${cid}/`,
+  (cid) => `https://${cid}.ipfs.dweb.link/`,
+  (cid) => `https://${cid}.ipfs.w3s.link/`,
   (cid) => `https://ipfs.io/ipfs/${cid}/`,
-  (cid) => `https://trustless.filebase.io/ipfs/${cid}?format=raw`,
 ]
 
 if (!CID) {
   console.error('CID is required')
   process.exit(1)
 }
-if (!TOKEN) {
-  console.error('FILEBASE_IPFS_TOKEN is required')
+if (!JWT) {
+  console.error('PINATA_JWT is required')
   process.exit(1)
 }
 
@@ -27,16 +31,17 @@ console.log(`pinning ${CID}`)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function createPin() {
-  const res = await fetch(API, {
+  const res = await fetch(`${API}/pinning/pinByHash`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${TOKEN}`,
+      Authorization: `Bearer ${JWT}`,
       'Content-Type': 'application/json',
+      'User-Agent': UA,
     },
     body: JSON.stringify({
-      cid: CID,
-      name: `shell-root-${Date.now()}`,
-      meta: { project: 'merchandmemes' },
+      hashToPin: CID,
+      pinataMetadata: { name: `shell-root-${Date.now()}` },
+      pinataOptions: { cidVersion: 1 },
     }),
   })
   const body = await res.text()
@@ -46,20 +51,18 @@ async function createPin() {
   if (!res.ok) {
     if (/already/i.test(body)) {
       console.log(`already pinned: ${body.slice(0, 200)}`)
-      return null
+      return
     }
-    throw new Error(`Pin request failed: ${res.status} ${body}`)
+    throw new Error(`Pin request failed: ${res.status} ${body.slice(0, 300)}`)
   }
-  return JSON.parse(body).requestid
+  console.log(`pin accepted: ${body.slice(0, 200)}`)
 }
 
 // The delegated routing endpoint is what a gateway asks when it needs to find
 // peers for a CID. A bitswap provider record means the content is announced.
 async function hasProviders() {
   try {
-    const res = await fetch(`${ROUTING}/${CID}`, {
-      signal: AbortSignal.timeout(15000),
-    })
+    const res = await fetch(`${ROUTING}/${CID}`, { signal: AbortSignal.timeout(15000) })
     if (!res.ok) {
       console.log(`routing lookup -> ${res.status}`)
       return false
@@ -78,7 +81,10 @@ async function anyGatewayServes() {
   for (const build of GATEWAYS) {
     const url = build(CID)
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(15000) })
+      const res = await fetch(url, {
+        headers: { 'User-Agent': UA },
+        signal: AbortSignal.timeout(15000),
+      })
       console.log(`${url} -> ${res.status}`)
       if (res.ok) return true
     } catch (err) {
@@ -88,54 +94,11 @@ async function anyGatewayServes() {
   return false
 }
 
-// Reachability is the real objective, so a reachable root ends the wait even
-// while Filebase still reports the pin as in progress.
 async function reachable() {
   return (await hasProviders()) || (await anyGatewayServes())
 }
 
-// The shell is a large DAG and Filebase walks it slowly, so the ceiling is
-// high. Progress is timestamped rather than silent.
-async function waitForPin(requestid) {
-  let delay = 3000
-  let waited = 0
-  const LIMIT = 45 * 60 * 1000
-  const CHECK_EVERY = 90 * 1000
-  let lastCheck = 0
-
-  while (waited < LIMIT) {
-    const res = await fetch(`${API}/${requestid}`, {
-      headers: { Authorization: `Bearer ${TOKEN}` },
-    })
-    const body = await res.json()
-    const status = body?.status
-    console.log(`pin status: ${status} (${Math.round(waited / 1000)}s)`)
-
-    if (status === 'pinned') return 'pinned'
-    if (status === 'failed') {
-      throw new Error(`Pin failed: ${JSON.stringify(body.info ?? body)}`)
-    }
-
-    if (waited - lastCheck >= CHECK_EVERY) {
-      lastCheck = waited
-      if (await reachable()) {
-        console.log('root is reachable while the pin is still in progress')
-        return 'reachable'
-      }
-    }
-
-    await sleep(delay)
-    waited += delay
-    if (delay < 10000) delay += 1000
-  }
-  return 'timeout'
-}
-
-const requestid = await createPin()
-if (requestid) {
-  console.log(`pin queued: ${requestid}`)
-  await waitForPin(requestid)
-}
+await createPin()
 
 for (let round = 0; round < 20; round++) {
   if (await reachable()) {
