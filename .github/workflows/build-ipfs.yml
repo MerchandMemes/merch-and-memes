@@ -64,6 +64,13 @@ jobs:
           ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
           ENS_UPDATER_PRIVATE_KEY: ${{ secrets.ENS_UPDATER_PRIVATE_KEY }}
 
+      - name: Mirror to backup account
+        continue-on-error: true
+        env:
+          PINATA_JWT_BACKUP: ${{ secrets.PINATA_JWT_BACKUP }}
+          CID: ${{ steps.pin.outputs.cid }}
+        run: node scripts/pin-backup.mjs
+
       - uses: actions/upload-artifact@v4
         with:
           name: ipfs-shell
