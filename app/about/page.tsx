@@ -108,7 +108,7 @@ export default function AboutPage() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px', paddingLeft: '4px' }}>
           <p style={{ color: '#777', lineHeight: 1.7, fontSize: '0.95rem', margin: 0 }}>
-            <strong style={{ color: 'white' }}>Artefact images</strong> are stored on IPFS, a decentralised, content-addressed network, via Filebase.
+            <strong style={{ color: 'white' }}>Artefact images</strong> are stored on IPFS, a decentralised, content-addressed network, via Pinata.
           </p>
           <p style={{ color: '#777', lineHeight: 1.7, fontSize: '0.95rem', margin: 0 }}>
             <strong style={{ color: 'white' }}>Domain identity</strong> is decentralised via ENS.
