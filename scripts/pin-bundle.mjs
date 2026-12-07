@@ -6,8 +6,11 @@ const JWT = process.env.PINATA_JWT
 const PREVIOUS = process.env.PREVIOUS_CID || ''
 const ROOT = 'out'
 const FOLDER = 'shell'
+const PREFIX = 'shell-'
+const LIMIT = 500
 const API = 'https://api.pinata.cloud'
 const UA = 'merchandmemes-builder/1.0'
+const HEADERS = { Authorization: `Bearer ${JWT}`, 'User-Agent': UA }
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -22,7 +25,6 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
-  '.map': 'application/json',
 }
 
 async function walk(dir) {
@@ -35,37 +37,69 @@ async function walk(dir) {
   return out
 }
 
+async function listPinned() {
+  const res = await fetch(`${API}/data/pinList?status=pinned&pageLimit=1000`, { headers: HEADERS })
+  const text = await res.text()
+  if (!res.ok) {
+    console.warn(`pinList -> ${res.status} ${text.slice(0, 200)}`)
+    return null
+  }
+  const json = JSON.parse(text)
+  return Array.isArray(json.rows) ? json.rows : []
+}
+
+async function unpin(hash) {
+  const res = await fetch(`${API}/pinning/unpin/${hash}`, { method: 'DELETE', headers: HEADERS })
+  const text = await res.text()
+  console.log(`unpin ${hash} -> ${res.status}${res.ok ? '' : ' ' + text.slice(0, 160)}`)
+  return res.ok
+}
+
 if (!JWT) {
   console.error('PINATA_JWT is required')
   process.exit(1)
 }
 
-// Free the old bundle first. The free tier counts files and two bundles do not
-// fit alongside the media, so the previous root is removed before the new one
-// is uploaded. If the upload then fails, the old root is gone until a re-run.
-if (PREVIOUS) {
-  const res = await fetch(`${API}/pinning/unpin/${PREVIOUS}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${JWT}`, 'User-Agent': UA },
-  })
-  const text = await res.text()
-  console.log(`unpin ${PREVIOUS} -> ${res.status} ${text.slice(0, 200)}`)
-  if (!res.ok) {
-    console.error('unpin failed — the key needs the legacy unpin permission')
+const files = await walk(ROOT)
+console.log(`bundle has ${files.length} files`)
+
+// The account's own inventory is the source of truth for what to remove, not
+// ENS: ENS is rewritten every publish, so a stale or hand-deleted CID would
+// otherwise wedge the unpin permanently.
+const pinned = await listPinned()
+
+if (pinned) {
+  const bundles = pinned.filter((p) => (p.metadata?.name || '').startsWith(PREFIX))
+  console.log(`account holds ${pinned.length} pins, ${pinned.length - bundles.length} not bundles, ${bundles.length} previous bundles`)
+  if (bundles.length > 4) console.warn('more than four bundles pinned — check for strays')
+
+  let freed = 0
+  for (const b of bundles) {
+    if (await unpin(b.ipfs_pin_hash)) freed++
+  }
+
+  const projected = pinned.length - freed + files.length
+  console.log(`projected total after upload: ${projected} / ${LIMIT}`)
+  if (projected > LIMIT) {
+    console.error('would exceed the pin limit — aborting before upload')
     process.exit(1)
   }
-}
-
-const files = await walk(ROOT)
-console.log(`uploading ${files.length} files`)
-if (files.length > 200) {
-  console.warn(`warning: ${files.length} files — are the source maps still in out/?`)
+} else {
+  console.warn('pinList unavailable, falling back to the CID from ENS')
+  if (!PREVIOUS) {
+    console.error('no pin listing and no ENS CID — aborting')
+    process.exit(1)
+  }
+  if (!(await unpin(PREVIOUS))) {
+    console.error('could not free the previous bundle — aborting')
+    process.exit(1)
+  }
 }
 
 // Pinata needs the metadata part first and every filename under one shared
 // parent folder, otherwise it reports "more than one file or directory".
 const form = new FormData()
-form.append('pinataMetadata', JSON.stringify({ name: `shell-${Date.now()}` }))
+form.append('pinataMetadata', JSON.stringify({ name: `${PREFIX}${Date.now()}` }))
 form.append('pinataOptions', JSON.stringify({ cidVersion: 1 }))
 for (const file of files) {
   const rel = path.relative(ROOT, file).split(path.sep).join('/')
@@ -75,7 +109,7 @@ for (const file of files) {
 
 const res = await fetch(`${API}/pinning/pinFileToIPFS`, {
   method: 'POST',
-  headers: { Authorization: `Bearer ${JWT}`, 'User-Agent': UA },
+  headers: HEADERS,
   body: form,
 })
 const body = await res.text()
@@ -93,8 +127,8 @@ if (!cid) {
 console.log(`CID=${cid}`)
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cid=${cid}\n`)
 
-// The content is pinned at this point. The gateway probe below only decides
-// whether to wait; a busy public gateway must not hold up the ENS write.
+// The content is pinned at this point. The gateway probe only decides whether
+// to wait; a busy public gateway must not hold up the ENS write.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const urls = [
   `https://${cid}.ipfs.dweb.link/`,
@@ -103,13 +137,9 @@ const urls = [
 ]
 
 for (let attempt = 1; attempt <= 20; attempt++) {
-  let settled = false
   for (const url of urls) {
     try {
-      const check = await fetch(url, {
-        headers: { 'User-Agent': UA },
-        signal: AbortSignal.timeout(20000),
-      })
+      const check = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) })
       console.log(`${url} -> ${check.status}`)
       if (check.ok) {
         console.log('root is serving')
@@ -119,7 +149,6 @@ for (let attempt = 1; attempt <= 20; attempt++) {
       console.log(`${url} -> ${err.message}`)
     }
   }
-  if (settled) break
   await sleep(20000)
 }
 
