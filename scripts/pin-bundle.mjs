@@ -12,6 +12,8 @@ const API = 'https://api.pinata.cloud'
 const UA = 'merchandmemes-builder/1.0'
 const HEADERS = { Authorization: `Bearer ${JWT}`, 'User-Agent': UA }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
@@ -73,12 +75,28 @@ if (pinned) {
   console.log(`account holds ${pinned.length} pins, ${pinned.length - bundles.length} not bundles, ${bundles.length} previous bundles`)
   if (bundles.length > 4) console.warn('more than four bundles pinned — check for strays')
 
-  let freed = 0
   for (const b of bundles) {
-    if (await unpin(b.ipfs_pin_hash)) freed++
+    await unpin(b.ipfs_pin_hash)
   }
 
-  const projected = pinned.length - freed + files.length
+  // Pinata decrements the file counter asynchronously, so uploading straight
+  // after the unpin still trips the limit. Wait until the bundles are gone.
+  let remaining = bundles.length
+  for (let i = 0; i < 30 && remaining > 0; i++) {
+    await sleep(3000)
+    const fresh = await listPinned()
+    if (!fresh) break
+    remaining = fresh.filter((p) => (p.metadata?.name || '').startsWith(PREFIX)).length
+    console.log(`waiting for unpin to settle: ${remaining} bundle(s) still listed`)
+  }
+  if (remaining > 0) {
+    console.error('bundles still listed after 90s — aborting')
+    process.exit(1)
+  }
+
+  const after = await listPinned()
+  const base = after ? after.length : pinned.length - bundles.length
+  const projected = base + files.length
   console.log(`projected total after upload: ${projected} / ${LIMIT}`)
   if (projected > LIMIT) {
     console.error('would exceed the pin limit — aborting before upload')
@@ -94,6 +112,7 @@ if (pinned) {
     console.error('could not free the previous bundle — aborting')
     process.exit(1)
   }
+  await sleep(30000)
 }
 
 // Pinata needs the metadata part first and every filename under one shared
@@ -129,7 +148,6 @@ if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cid=${
 
 // The content is pinned at this point. The gateway probe only decides whether
 // to wait; a busy public gateway must not hold up the ENS write.
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const urls = [
   `https://${cid}.ipfs.dweb.link/`,
   `https://${cid}.ipfs.w3s.link/`,
