@@ -64,12 +64,12 @@ jobs:
           ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
           ENS_UPDATER_PRIVATE_KEY: ${{ secrets.ENS_UPDATER_PRIVATE_KEY }}
 
-      - name: Mirror to backup account
+      - name: Mirror to Octopin
         continue-on-error: true
         env:
-          PINATA_JWT_BACKUP: ${{ secrets.PINATA_JWT_BACKUP }}
+          OCTOPIN_KEY: ${{ secrets.OCTOPIN_KEY }}
           CID: ${{ steps.pin.outputs.cid }}
-        run: node scripts/pin-backup.mjs
+        run: node scripts/pin-octopin.mjs
 
       - uses: actions/upload-artifact@v4
         with:
