@@ -65,9 +65,12 @@ if (!JWT) {
 const files = await walk(ROOT)
 console.log(`bundle has ${files.length} files`)
 
-// The account's own inventory is the source of truth for what to remove, not
-// ENS: ENS is rewritten every publish, so a stale or hand-deleted CID would
-// otherwise wedge the unpin permanently.
+if (files.length > 450) {
+  console.error(`bundle is ${files.length} files, over the 450 ceiling — aborting`)
+  process.exit(1)
+}
+if (files.length > 420) console.warn(`${files.length} files, close to the 450 ceiling`)
+
 const pinned = await listPinned()
 
 if (pinned) {
