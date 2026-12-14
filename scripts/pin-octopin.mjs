@@ -12,7 +12,7 @@
 // Previous bundles are dropped only after the new one is verified, so a failed
 // upload never leaves zero copies.
 
-import { readdir, openAsBlob, stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { appendFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -102,7 +102,7 @@ const form = new FormData()
 form.append('paths', JSON.stringify(paths)) // must precede the first file
 for (let i = 0; i < files.length; i++) {
   const type = MIME[path.extname(files[i]).toLowerCase()] || 'application/octet-stream'
-  form.append('file', await openAsBlob(files[i], { type }), paths[i])
+  form.append('file', new Blob([await readFile(files[i])], { type }), paths[i])
 }
 
 let res
