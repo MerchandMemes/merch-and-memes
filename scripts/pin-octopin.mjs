@@ -5,8 +5,11 @@
 // The DAG shape comes from the `paths` field, which must precede the file
 // parts: a JSON array, one entry per file, same order. A single shared top
 // folder is stripped by the API, so index.html lands at the CID root and the
-// pin is labelled `shell`. Previous bundles are dropped only after the new one
-// is verified, so a failed upload never leaves zero copies.
+// pin is labelled `shell`.
+//
+// Previous bundles are dropped only after the new one is verified, so a failed
+// upload never leaves zero copies. The plan allows 50,000 files, so holding two
+// bundles during a run costs nothing.
 
 import { readdir, openAsBlob, stat } from 'node:fs/promises'
 import { appendFileSync } from 'node:fs'
@@ -61,6 +64,23 @@ async function walk(dir) {
 
 if (!KEY) fail('OCTOPIN_KEY is required')
 
+async function dropBundles(keep) {
+  const res = await fetch(`${PSA}/pins?limit=1000`, { headers: HEADERS })
+  if (!res.ok) {
+    console.warn(`pin list -> ${res.status} — previous copies left in place`)
+    return
+  }
+  const pins = (await res.json()).results ?? []
+  const ours = pins.filter((p) => (p.name || '').startsWith(PREFIX))
+  console.log(`${pins.length} pins held, ${ours.length} bundle(s)`)
+  if (ours.length > 4) console.warn('more than four bundles pinned — check for strays')
+  for (const pin of ours) {
+    if (pin.cid === keep) continue
+    const del = await fetch(`${PSA}/pins/${pin.requestid}`, { method: 'DELETE', headers: HEADERS })
+    console.log(`unpin ${pin.cid} -> ${del.status}`)
+  }
+}
+
 // One sorted list feeds both arrays, so paths and file parts cannot drift.
 const files = (await walk(ROOT)).sort()
 if (!files.length) fail(`${ROOT} is empty`)
@@ -93,6 +113,9 @@ for (let attempt = 1; attempt <= 4; attempt++) {
   await sleep(wait)
 }
 
+if (res.status === 402) {
+  fail('402 — the upload would exceed the plan storage limit. Check what else is pinned on the account.')
+}
 if (!res.ok) fail(`upload failed: ${res.status} ${text.slice(0, 500)}`)
 
 let data
@@ -124,20 +147,8 @@ if (!served || served >= 400) fail(`root did not serve (${served || 'unreachable
 
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cid=${cid}\n`)
 
-// Only now is the new copy safe; drop the previous ones.
-const list = await fetch(`${PSA}/pins?limit=1000`, { headers: HEADERS })
-if (list.ok) {
-  const pins = (await list.json()).results ?? []
-  const ours = pins.filter((p) => (p.name || '').startsWith(PREFIX))
-  console.log(`${pins.length} pins held, ${ours.length} bundle(s)`)
-  for (const pin of ours) {
-    if (pin.cid === cid) continue
-    const del = await fetch(`${PSA}/pins/${pin.requestid}`, { method: 'DELETE', headers: HEADERS })
-    console.log(`unpin ${pin.cid} -> ${del.status}`)
-  }
-} else {
-  console.warn(`pin list -> ${list.status}, previous copies left in place`)
-}
+// Only now is the new copy safe; drop the previous ones and any stray.
+await dropBundles(cid)
 
 if (process.env.GITHUB_STEP_SUMMARY) {
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Octopin pin: ${cid} (${files.length} files, ${total} B)\n`)
