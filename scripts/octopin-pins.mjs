@@ -1,9 +1,8 @@
 // Lists the pins held by the Octopin key, and with APPLY=true deletes every pin
 // that is not the current root. Read-only unless APPLY is set.
 //
-// The list does not use the spec field names, so the CID is read from whichever
-// field carries it and matched on its tail, which survives a codec-prefix
-// difference. The raw first row is printed for diagnosis.
+// Pin records nest the hash and name under `pin`, so both are read from there.
+// The raw first row is printed so the shape stays visible.
 
 const KEY = process.env.OCTOPIN_KEY
 const KEEP = process.env.KEEP || ''
@@ -16,9 +15,8 @@ const fail = (msg) => {
   process.exit(1)
 }
 
-const cidOf = (p) => p.cid || p.hash || p.pinHash || p.ipfs_pin_hash || p.address || ''
-const idOf = (p) => p.requestid || p.id || ''
-const same = (a, b) => !!a && !!b && (a === b || (a.length > 20 && b.length > 20 && a.slice(-20) === b.slice(-20)))
+const cidOf = (p) => p.pin?.cid || p.cid || ''
+const nameOf = (p) => p.pin?.name || p.name || ''
 
 if (!KEY) fail('OCTOPIN_KEY is required')
 
@@ -33,10 +31,10 @@ console.log(`keep: ${KEEP || '(none — listing only)'}`)
 let keepId = ''
 for (const pin of pins) {
   const cid = cidOf(pin)
-  const keep = same(cid, KEEP)
-  if (keep) keepId = idOf(pin)
-  const role = keep ? 'KEEP' : (pin.name || '').startsWith('shell') ? 'bundle' : 'other'
-  console.log(`${role.padEnd(6)} ${cid || '(no cid field)'}  ${pin.created || '?'}  ${pin.size ?? '?'}B  ${pin.name || '(unnamed)'}`)
+  const keep = !!cid && cid === KEEP
+  if (keep) keepId = pin.requestid
+  const role = keep ? 'KEEP' : nameOf(pin).startsWith('shell') ? 'bundle' : 'other'
+  console.log(`${role.padEnd(6)} ${cid || '(no cid field)'}  ${pin.created || '?'}  ${nameOf(pin) || '(unnamed)'}`)
 }
 
 if (!keepId) fail(`no pin matches the keep CID ${KEEP} — nothing deleted`)
@@ -48,8 +46,8 @@ if (!APPLY) {
 
 let removed = 0
 for (const pin of pins) {
-  if (idOf(pin) === keepId) continue
-  const del = await fetch(`${PSA}/pins/${idOf(pin)}`, { method: 'DELETE', headers: HEADERS })
+  if (pin.requestid === keepId) continue
+  const del = await fetch(`${PSA}/pins/${pin.requestid}`, { method: 'DELETE', headers: HEADERS })
   console.log(`unpin ${cidOf(pin)} -> ${del.status}`)
   if (del.ok) removed++
 }
