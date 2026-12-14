@@ -11,8 +11,8 @@
 // upload never leaves zero copies. The plan allows 50,000 files, so holding two
 // bundles during a run costs nothing.
 
-import { readdir, openAsBlob, stat } from 'node:fs/promises'
-import { appendFileSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
+import { appendFileSync, openAsBlob } from 'node:fs'
 import path from 'node:path'
 
 const KEY = process.env.OCTOPIN_KEY
