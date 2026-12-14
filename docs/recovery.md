@@ -25,6 +25,9 @@ cd merch-and-memes
 npm ci
 node scripts/read-contenthash.mjs merchandmemes.eth
 It prints the CID and three ready-made gateway URLs.
+The script assumes the dag-pb codec (0x70), which is what a directory root
+uses. A CID printed with a `bafyrei` prefix instead of `bafybei` will not
+resolve.
 
 Download it
 Route A. Open https://dweb.link/ipfs/<CID>/ with the CID substituted. To
@@ -46,20 +49,23 @@ Every artefact image CID is also visible in the downloaded HTML, so the whole
 archive is recoverable from the bundle alone — no database, no credentials.
 
 Keep it
-Pin it somewhere you control. `scripts/pin-cid.mjs` does it against Pinata and
-waits until the network reports a provider:
-
-bash
-CID=bafy... PINATA_JWT=... node scripts/pin-cid.mjs
+The pipeline pins to Octopin, which is what ENS points at. To pin a copy by
+hand against the same account, upload the folder (see docs/upload-api on
+octopin.app) — a bare re-pin by CID needs a paid plan. `scripts/pin-cid.mjs`
+still works for Pinata, which the pipeline keeps as a secondary mirror.
 
 A local node kept online also works — `ipfs pin add` it, then
 `ipfs routing provide $CID` so the network can find you. Filebase is no longer
 required; its endpoint was `POST https://api.filebase.io/v1/ipfs/pins` if the
 account is ever revived.
 
-Note the account limit: Pinata's free tier allows 500 files, and the bundle is
-about 393 of them. The pin step unpins the previous bundle before each upload
-for that reason. A manual pin outside the pipeline will eat the headroom.
+Note the limits: the plan allows 50,000 files, 500 MB per file and 25 GB
+storage; the bundle is about 390 files. Previous bundles are unpinned after
+each upload, so two sit side by side during a run without trouble. If the
+account ever drops to the free tier the floor is 500 files and 25 MB per file,
+and HTML then serves as a download for 14 days. A manual pin outside the
+pipeline eats the headroom.
+
 2. Rebuild from source
 Needs the repository and a database connection.
 
@@ -106,9 +112,9 @@ reachable at any gateway by CID, and can be served under a domain you control.
 eth.limo is a convenience gateway, not the archive. If it fails, the same CID
 works at:
 
-https://dweb.link/ipfs/`<CID>`/
-https://ipfs.io/ipfs/`<CID>`/
-https://trustless-gateway.link/ipfs/`<CID>`/
+https://gateway.octopin.app/ipfs/<CID>/
+https://dweb.link/ipfs/<CID>/        (browser only since 2026-09-21)
+https://ipfs.io/ipfs/<CID>/          (browser only since 2026-09-21)
 Brave, Opera and Freedom resolve .eth natively without any gateway.
 
 What cannot be recovered
@@ -135,7 +141,13 @@ Tell-tale: no new run in Actions after an approval. Check the Vercel log for
 CI wallet 0xee9876160e52f571dA56E26162Ae05a6c72DE95D — needs ETH for the repoint
 transaction. Top up when it falls below 0.005 ETH.
 
-PINATA_JWT — GitHub secret, used by the pin step and by recovery. The key needs
+OCTOPIN_KEY — GitHub secret, used by the primary pin step. Create it in
+Settings → api keys; it is shown once and starts with opk_. Ten keys per
+account. A pin step failing with 401 means the key was revoked or mistyped;
+402 means the plan storage limit was hit, not a network fault. Revoke and
+replace if it leaks. Record its creation date here.
+
+PINATA_JWT — PINATA_JWT — GitHub secret, used by the secondary mirror and by recovery. The key needs
 the legacy pinFileToIPFS, pinByHash and unpin permissions; nothing else. Record
 its expiry date here when it is created. A pin step failing with 403 or 400
 means a lapsed or re-scoped key, not a network fault — check the log line for
