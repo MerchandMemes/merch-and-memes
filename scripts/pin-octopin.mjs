@@ -13,8 +13,8 @@
 // Previous bundles are dropped only after the new one is verified, so a failed
 // upload never leaves zero copies.
 
-import { readdir, openAsBlob, stat } from 'node:fs/promises'
-import { appendFileSync } from 'node:fs'
+import { readdir, stat } from 'node:fs/promises'
+import { appendFileSync, openAsBlob } from 'node:fs'
 import path from 'node:path'
 
 const KEY = process.env.OCTOPIN_KEY
