@@ -72,6 +72,12 @@ if (files.length > 450) {
 if (files.length > 420) console.warn(`${files.length} files, close to the 450 ceiling`)
 
 const pinned = await listPinned()
+// Unchanged content gives the same CID; if the account already holds it there
+// is nothing to move and no need to open the unpin window.
+if (pinned?.some((p) => p.ipfs_pin_hash === CID)) {
+  console.log(`${CID} already mirrored — nothing to do`)
+  process.exit(0)
+}
 
 if (pinned) {
   const bundles = pinned.filter((p) => (p.metadata?.name || '').startsWith(PREFIX))
