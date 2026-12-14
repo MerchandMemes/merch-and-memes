@@ -1,16 +1,26 @@
-// Uploads the built bundle to Octopin and reports the returned CID.
-// Diagnostic for now: the raw response is logged so the accepted shape is
-// visible. Best-effort, always exits 0.
+// Primary pin. Uploads the built bundle to Octopin as a single folder request
+// and publishes the root CID as the step output. A failure here aborts the
+// publish, because this is the copy ENS is about to point at.
+//
+// The DAG shape comes from the `paths` field, which must precede the file
+// parts: a JSON array, one entry per file, same order. A single shared top
+// folder is stripped by the API, so index.html lands at the CID root and the
+// pin is labelled `shell`. Previous bundles are dropped only after the new one
+// is verified, so a failed upload never leaves zero copies.
 
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, openAsBlob, stat } from 'node:fs/promises'
+import { appendFileSync } from 'node:fs'
 import path from 'node:path'
 
 const KEY = process.env.OCTOPIN_KEY
 const ROOT = 'out'
+const FOLDER = 'shell'          // stripped by the API; also names the pin
+const PREFIX = 'shell'
 const UPLOAD = 'https://upload.octopin.app/api/upload'
 const PSA = 'https://api.octopin.app/psa'
-const UA = 'merchandmemes-backup/1.0'
+const UA = 'merchandmemes-builder/1.0'
 const HEADERS = { Authorization: `Bearer ${KEY}`, 'User-Agent': UA }
+const FILE_LIMIT = Number(process.env.OCTOPIN_FILE_LIMIT_MB || 500) * 1024 * 1024
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -22,9 +32,21 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.gif': 'image/gif',
+  '.mp4': 'video/mp4',
   '.ico': 'image/x-icon',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+const fail = (msg) => {
+  console.error(msg)
+  process.exit(1)
 }
 
 async function walk(dir) {
@@ -37,34 +59,86 @@ async function walk(dir) {
   return out
 }
 
-if (!KEY) {
-  console.warn('OCTOPIN_KEY not set — skipping')
-  process.exit(0)
-}
+if (!KEY) fail('OCTOPIN_KEY is required')
 
-// Drop the previous Octopin copy so only one root is ever held.
-const list = await fetch(`${PSA}/pins?limit=1000`, { headers: HEADERS })
-if (list.ok) {
-  const body = await list.json()
-  for (const pin of body.results ?? []) {
-    if (!(pin.name || '').startsWith('shell-')) continue
-    const res = await fetch(`${PSA}/pins/${pin.requestid}`, { method: 'DELETE', headers: HEADERS })
-    console.log(`unpin ${pin.cid} -> ${res.status}`)
-  }
-}
+// One sorted list feeds both arrays, so paths and file parts cannot drift.
+const files = (await walk(ROOT)).sort()
+if (!files.length) fail(`${ROOT} is empty`)
+const paths = files.map((f) => `${FOLDER}/${path.relative(ROOT, f).split(path.sep).join('/')}`)
 
-const files = await walk(ROOT)
-console.log(`uploading ${files.length} files`)
+let total = 0
+for (const f of files) {
+  const { size } = await stat(f)
+  total += size
+  if (size > FILE_LIMIT) fail(`${path.relative(ROOT, f)} is ${size} B, over the ${FILE_LIMIT} B per-file limit`)
+}
+console.log(`uploading ${files.length} files, ${total} bytes`)
 
 const form = new FormData()
-for (const file of files) {
-  const rel = path.relative(ROOT, file).split(path.sep).join('/')
-  const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream'
-  form.append('file', new Blob([await readFile(file)], { type }), rel)
+form.append('paths', JSON.stringify(paths)) // must precede the first file
+for (let i = 0; i < files.length; i++) {
+  const type = MIME[path.extname(files[i]).toLowerCase()] || 'application/octet-stream'
+  form.append('file', await openAsBlob(files[i], { type }), paths[i])
 }
 
-const res = await fetch(UPLOAD, { method: 'POST', headers: HEADERS, body: form })
-const text = await res.text()
-console.log(`upload -> ${res.status}`)
-console.log(text.slice(0, 500))
-process.exit(0)
+let res
+let text
+for (let attempt = 1; attempt <= 4; attempt++) {
+  res = await fetch(UPLOAD, { method: 'POST', headers: HEADERS, body: form })
+  text = await res.text()
+  console.log(`upload -> ${res.status}`)
+  if (res.status !== 429 && res.status !== 503) break
+  const wait = Number(res.headers.get('retry-after') || 15) * 1000
+  console.log(`busy, retrying in ${wait / 1000}s`)
+  await sleep(wait)
+}
+
+if (!res.ok) fail(`upload failed: ${res.status} ${text.slice(0, 500)}`)
+
+let data
+try {
+  data = JSON.parse(text).data
+} catch {
+  fail(`unparseable response: ${text.slice(0, 200)}`)
+}
+if (!data?.cid) fail('no CID in response')
+if (!data.isDirectory) fail('response isDirectory:false — the folder was not built')
+
+const { cid, urls } = data
+console.log(`CID=${cid}`)
+
+// The root must serve the site, not a directory listing.
+let served = 0
+for (let attempt = 1; attempt <= 10; attempt++) {
+  try {
+    const probe = await fetch(urls.path, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) })
+    served = probe.status
+    console.log(`root probe -> ${served}`)
+    if (probe.ok) break
+  } catch (err) {
+    console.log(`root probe -> ${err.message}`)
+  }
+  await sleep(6000)
+}
+if (!served || served >= 400) fail(`root did not serve (${served || 'unreachable'})`)
+
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cid=${cid}\n`)
+
+// Only now is the new copy safe; drop the previous ones.
+const list = await fetch(`${PSA}/pins?limit=1000`, { headers: HEADERS })
+if (list.ok) {
+  const pins = (await list.json()).results ?? []
+  const ours = pins.filter((p) => (p.name || '').startsWith(PREFIX))
+  console.log(`${pins.length} pins held, ${ours.length} bundle(s)`)
+  for (const pin of ours) {
+    if (pin.cid === cid) continue
+    const del = await fetch(`${PSA}/pins/${pin.requestid}`, { method: 'DELETE', headers: HEADERS })
+    console.log(`unpin ${pin.cid} -> ${del.status}`)
+  }
+} else {
+  console.warn(`pin list -> ${list.status}, previous copies left in place`)
+}
+
+if (process.env.GITHUB_STEP_SUMMARY) {
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Octopin pin: ${cid} (${files.length} files, ${total} B)\n`)
+}
