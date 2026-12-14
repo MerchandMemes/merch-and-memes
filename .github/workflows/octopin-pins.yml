@@ -1,0 +1,37 @@
+name: Octopin pins
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Delete every pin except the current root'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
+
+permissions:
+  contents: read
+
+jobs:
+  pins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save viem
+      - name: Read current root
+        id: prev
+        env:
+          ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
+        run: |
+          cid=$(node scripts/read-contenthash.mjs merchandmemes.eth | sed -n 's/^CID: //p')
+          echo "cid=$cid" >> "$GITHUB_OUTPUT"
+      - name: List pins
+        env:
+          OCTOPIN_KEY: ${{ secrets.OCTOPIN_KEY }}
+          KEEP: ${{ steps.prev.outputs.cid }}
+          APPLY: ${{ inputs.apply }}
+        run: node scripts/octopin-pins.mjs
