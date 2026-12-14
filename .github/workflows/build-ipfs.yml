@@ -49,12 +49,12 @@ jobs:
           cid=$(node scripts/read-contenthash.mjs merchandmemes.eth | sed -n 's/^CID: //p')
           echo "cid=$cid" >> "$GITHUB_OUTPUT"
 
-      - name: Pin the new bundle to Pinata
+      - name: Pin the new bundle to Octopin
         id: pin
-        run: node scripts/pin-bundle.mjs
+        run: node scripts/pin-octopin.mjs
         env:
-          PINATA_JWT: ${{ secrets.PINATA_JWT }}
-          PREVIOUS_CID: ${{ steps.prev.outputs.cid }}
+          OCTOPIN_KEY: ${{ secrets.OCTOPIN_KEY }}
+          OCTOPIN_FILE_LIMIT_MB: 500
 
       - name: Point ENS at the new CID
         run: node scripts/set-contenthash.mjs
@@ -64,13 +64,14 @@ jobs:
           ENS_RPC_URL: ${{ secrets.ENS_RPC_URL }}
           ENS_UPDATER_PRIVATE_KEY: ${{ secrets.ENS_UPDATER_PRIVATE_KEY }}
 
-      - name: Upload to Octopin
+      - name: Mirror to Pinata
         continue-on-error: true
+        run: node scripts/pin-bundle.mjs
         env:
-          OCTOPIN_KEY: ${{ secrets.OCTOPIN_KEY }}
+          PINATA_JWT: ${{ secrets.PINATA_JWT }}
           CID: ${{ steps.pin.outputs.cid }}
-        run: node scripts/pin-octopin.mjs
-        
+          PREVIOUS_CID: ${{ steps.prev.outputs.cid }}
+
       - uses: actions/upload-artifact@v4
         with:
           name: ipfs-shell
