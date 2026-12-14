@@ -54,7 +54,11 @@ if (!hex.startsWith('e301')) {
 }
 
 const multihash = Buffer.from(hex.slice(4), 'hex')
-const cid = 'b' + base32(Buffer.concat([Buffer.from([0x01, 0x71]), multihash]))
+// The record holds only the multihash, so the codec must be assumed. 0x70 is
+// dag-pb, which is what a directory root is; 0x71 (dag-cbor) yields a CID that
+// does not resolve. Override with CID_CODEC if a non-directory is ever set.
+const CODEC = Number(process.env.CID_CODEC || 0x70)
+const cid = 'b' + base32(Buffer.concat([Buffer.from([0x01, CODEC]), multihash]))
 
 console.log(`CID: ${cid}`)
 console.log('')
