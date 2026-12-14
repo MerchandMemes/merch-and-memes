@@ -1,8 +1,16 @@
+// Secondary mirror to Pinata, run after ENS has moved. Best-effort: the step is
+// continue-on-error, because Octopin already holds the copy ENS points at.
+//
+// The root CID is supplied by the pin step and the mirror must reproduce it
+// exactly; anything else means the mirror is not the same site and is reported
+// as a failure.
+
 import { readdir, readFile } from 'node:fs/promises'
 import { appendFileSync } from 'node:fs'
 import path from 'node:path'
 
 const JWT = process.env.PINATA_JWT
+const CID = process.env.CID
 const PREVIOUS = process.env.PREVIOUS_CID || ''
 const ROOT = 'out'
 const FOLDER = 'shell'
@@ -59,6 +67,10 @@ async function unpin(hash) {
 
 if (!JWT) {
   console.error('PINATA_JWT is required')
+  process.exit(1)
+}
+if (!CID) {
+  console.error('CID is required')
   process.exit(1)
 }
 
@@ -153,31 +165,29 @@ if (!cid) {
   process.exit(1)
 }
 console.log(`CID=${cid}`)
+
+// A mirror that produces a different root is not a mirror.
+if (cid !== CID) {
+  console.error(`CID MISMATCH: ENS points at ${CID}, this mirror produced ${cid}`)
+  process.exit(1)
+}
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cid=${cid}\n`)
 
-// The content is pinned at this point. The gateway probe only decides whether
-// to wait; a busy public gateway must not hold up the ENS write.
-const urls = [
-  `https://${cid}.ipfs.dweb.link/`,
-  `https://${cid}.ipfs.w3s.link/`,
-  `https://ipfs.io/ipfs/${cid}/`,
-]
-
-for (let attempt = 1; attempt <= 20; attempt++) {
-  for (const url of urls) {
-    try {
-      const check = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) })
-      console.log(`${url} -> ${check.status}`)
-      if (check.ok) {
-        console.log('root is serving')
-        process.exit(0)
-      }
-    } catch (err) {
-      console.log(`${url} -> ${err.message}`)
-    }
+// Octopin already verified the root and ENS is written. One gateway probe is
+// enough; ipfs.io, dweb.link and w3s.link all reject server-side fetches.
+for (let attempt = 1; attempt <= 10; attempt++) {
+  try {
+    const check = await fetch(`https://gateway.octopin.app/ipfs/${cid}/`, {
+      headers: { 'User-Agent': UA },
+      signal: AbortSignal.timeout(20000),
+    })
+    console.log(`mirror probe -> ${check.status}`)
+    if (check.ok) process.exit(0)
+  } catch (err) {
+    console.log(`mirror probe -> ${err.message}`)
   }
-  await sleep(20000)
+  await sleep(15000)
 }
 
-console.warn('gateways still busy — continuing anyway, they will catch up')
+console.warn('mirror probe never returned 200 — the pin exists, the gateway is busy')
 process.exit(0)
