@@ -4,20 +4,22 @@
 //
 // The DAG shape comes from the `paths` field, which must precede the file
 // parts: a JSON array, one entry per file, same order. A single shared top
-// folder is stripped by the API, so index.html lands at the CID root and the
-// pin is labelled `shell`.
+// folder is stripped by the API, so index.html lands at the CID root.
+//
+// The pin is renamed to `shell-<ts>` straight after verification. The stripped
+// folder means the upload's own name is not `shell…`, and cleanup matches on
+// that prefix — without the rename, old bundles are never pruned.
 //
 // Previous bundles are dropped only after the new one is verified, so a failed
-// upload never leaves zero copies. The plan allows 50,000 files, so holding two
-// bundles during a run costs nothing.
+// upload never leaves zero copies.
 
-import { readdir, stat } from 'node:fs/promises'
-import { appendFileSync, openAsBlob } from 'node:fs'
+import { readdir, openAsBlob, stat } from 'node:fs/promises'
+import { appendFileSync } from 'node:fs'
 import path from 'node:path'
 
 const KEY = process.env.OCTOPIN_KEY
 const ROOT = 'out'
-const FOLDER = 'shell'          // stripped by the API; also names the pin
+const FOLDER = 'shell'          // stripped by the API
 const PREFIX = 'shell'
 const UPLOAD = 'https://upload.octopin.app/api/upload'
 const PSA = 'https://api.octopin.app/psa'
@@ -63,6 +65,28 @@ async function walk(dir) {
 }
 
 if (!KEY) fail('OCTOPIN_KEY is required')
+
+// Give the new pin a name the cleanup can recognise. Same CID, so this is a
+// rename, not a re-pin.
+async function label(cid) {
+  const res = await fetch(`${PSA}/pins?cid=${cid}&limit=10`, { headers: HEADERS })
+  if (!res.ok) {
+    console.warn(`label lookup -> ${res.status} — old bundles will not be pruned`)
+    return
+  }
+  const hit = ((await res.json()).results ?? []).find((p) => p.cid === cid)
+  if (!hit) {
+    console.warn('no pin record for the new CID — old bundles will not be pruned')
+    return
+  }
+  const put = await fetch(`${PSA}/pins/${hit.requestid}`, {
+    method: 'POST',
+    headers: { ...HEADERS, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cid, name: `${PREFIX}-${Date.now()}` }),
+  })
+  console.log(`label -> ${put.status}`)
+  if (!put.ok) console.warn((await put.text()).slice(0, 200))
+}
 
 async function dropBundles(keep) {
   const res = await fetch(`${PSA}/pins?limit=1000`, { headers: HEADERS })
@@ -147,7 +171,8 @@ if (!served || served >= 400) fail(`root did not serve (${served || 'unreachable
 
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `cid=${cid}\n`)
 
-// Only now is the new copy safe; drop the previous ones and any stray.
+// Only now is the new copy safe. Label it, then drop the previous ones.
+await label(cid)
 await dropBundles(cid)
 
 if (process.env.GITHUB_STEP_SUMMARY) {
