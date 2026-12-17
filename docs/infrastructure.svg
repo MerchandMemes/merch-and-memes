@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="1520" viewBox="0 0 700 1520">
+  <rect width="700" height="1520" fill="#ffffff"/>
+  <style>
+    text{font-family:Inter,system-ui,sans-serif}
+    .s{fill:#6b7280;font-size:11px}
+    .h{fill:#111827;font-size:14px;font-weight:500}
+    .t{fill:#111827;font-size:12px}
+    .st{stroke:#9ca3af;stroke-width:1.6;fill:none}
+  </style>
+  <defs>
+    <marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 9 5 L 0 9" fill="none" stroke="#9ca3af" stroke-width="1.6"/></marker>
+    <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 9 5 L 0 9" fill="none" stroke="#9ca3af" stroke-width="1.6"/></marker>
+  </defs>
+
+  <g>
+    <text x="0" y="26" class="h">1 · How merch-and-memes is put together</text>
+    <text x="0" y="46" class="s">write path on the left, serving on the right; nothing here is a single box you can lose safely</text>
+
+    <rect x="60" y="70" width="270" height="48" rx="6" fill="none" stroke="#d1d5db" stroke-width="1.5"/>
+    <text x="76" y="91" class="t">Contributor</text>
+    <text x="76" y="107" class="s">submits an artefact through the form</text>
+
+    <rect x="60" y="148" width="270" height="48" rx="6" fill="none" stroke="#d1d5db" stroke-width="1.5"/>
+    <text x="76" y="169" class="t">Vercel API routes</text>
+    <text x="76" y="185" class="s">submit · moderate · correction · feedback</text>
+    <text x="345" y="176" class="s">server-side only; secrets never enter the bundle</text>
+
+    <rect x="60" y="226" width="270" height="48" rx="6" fill="none" stroke="#d1d5db" stroke-width="1.5"/>
+    <text x="76" y="247" class="t">Supabase</text>
+    <text x="76" y="263" class="s">submissions, comments, reactions, moderation log</text>
+    <text x="345" y="254" class="s">live database — new rows need a rebuild to appear on IPFS</text>
+
+    <rect x="60" y="304" width="270" height="48" rx="6" fill="none" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="76" y="325" class="t">Pinata · media</text>
+    <text x="76" y="341" class="s">image pinned at approval, served via gateway.pinata.cloud</text>
+    <text x="345" y="332" class="s">bare CIDs, 98 of them; they count against the same 500-file cap</text>
+
+    <rect x="60" y="382" width="270" height="52" rx="6" fill="none" stroke="#d1d5db" stroke-width="1.5"/>
+    <text x="76" y="403" class="t">GitHub Actions · build-ipfs</text>
+    <text x="76" y="421" class="s">Next static export → out/</text>
+    <text x="345" y="412" class="s">393 files, 5.8 MB; aborts above 450 (Pinata ceiling)</text>
+
+    <rect x="60" y="464" width="270" height="52" rx="6" fill="none" stroke="#0d9488" stroke-width="2"/>
+    <text x="76" y="485" class="t">Octopin · primary pin</text>
+    <text x="76" y="503" class="s">one bundle held, previous pruned after verify</text>
+
+    <rect x="60" y="546" width="270" height="48" rx="6" fill="none" stroke="#3b82f6" stroke-width="1.5"/>
+    <text x="76" y="567" class="t">ENS resolver</text>
+    <text x="76" y="583" class="s">setContenthash on merchandmemes.eth</text>
+    <text x="345" y="574" class="s">CI wallet pays gas; owner key can override</text>
+
+    <rect x="60" y="624" width="270" height="48" rx="6" fill="none" stroke="#d1d5db" stroke-width="1.5"/>
+    <text x="76" y="645" class="t">eth.limo</text>
+    <text x="76" y="661" class="s">resolves the name, fetches the CID, serves the page</text>
+    <text x="345" y="652" class="s">visitors; dweb.link and ipfs.io no longer serve apps</text>
+
+    <rect x="470" y="546" width="190" height="48" rx="6" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="484" y="567" class="t">Pinata · mirror</text>
+    <text x="484" y="583" class="s">different CID, same bytes</text>
+
+    <g class="st" marker-end="url(#ar1)">
+      <line x1="195" y1="118" x2="195" y2="144"/>
+      <line x1="195" y1="196" x2="195" y2="222"/>
+      <line x1="195" y1="274" x2="195" y2="300"/>
+      <line x1="195" y1="352" x2="195" y2="378"/>
+      <line x1="195" y1="434" x2="195" y2="460"/>
+      <line x1="195" y1="516" x2="195" y2="542"/>
+      <line x1="195" y1="594" x2="195" y2="620"/>
+    </g>
+    <path d="M 330 490 C 400 490 400 570 466 570" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ar1)"/>
+    <text x="352" y="522" class="s">after the ENS write</text>
+
+    <rect x="60" y="698" width="600" height="78" rx="6" fill="none" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="76" y="720" class="t">What breaks, and how loudly</text>
+    <text x="76" y="740" class="s">Octopin pin fails → publish aborts before ENS moves; the old site stays live at the old CID.</text>
+    <text x="76" y="757" class="s">Mirror aborts → publish still succeeds and the run stays green; you silently lose the fallback copy.</text>
+    <text x="76" y="771" class="s">Database is the only thing not on IPFS: pages survive, new contributions do not.</text>
+
+    <text x="60" y="800" class="s">solid = automatic · dashed = best-effort or indirect</text>
+  </g>
+
+  <g transform="translate(0,860)">
+    <text x="0" y="26" class="h">2 · Recovery, without the project's cooperation</text>
+    <text x="0" y="46" class="s">preserving what exists needs nothing private and takes minutes; rebuilding needs the database</text>
+
+    <rect x="60" y="70" width="270" height="48" rx="6" fill="none" stroke="#0d9488" stroke-width="1.5"/>
+    <text x="76" y="91" class="t">1 · Get the CID</text>
+    <text x="76" y="107" class="s">ENS explorer → Records → Contenthash</text>
+    <text x="345" y="99" class="s">or read-contenthash.mjs; it must print bafybei,</text>
+    <text x="345" y="115" class="s">a bafyrei prefix will not resolve</text>
+
+    <rect x="60" y="148" width="270" height="48" rx="6" fill="none" stroke="#d1d5db" stroke-width="1.5"/>
+    <text x="76" y="169" class="t">2 · Take a copy</text>
+    <text x="76" y="185" class="s">wget -r --no-parent at dweb.link, or ipfs get</text>
+    <text x="345" y="176" class="s">a local node also proves you hold every object</text>
+
+    <rect x="60" y="226" width="270" height="48" rx="6" fill="none" stroke="#d1d5db" stroke-width="1.5"/>
+    <text x="76" y="247" class="t">3 · Re-pin under your own root</text>
+    <text x="76" y="263" class="s">ipfs add -r --pin archive</text>
+    <text x="345" y="254" class="s">then ipfs routing provide so the network can find you</text>
+
+    <rect x="60" y="304" width="270" height="48" rx="6" fill="none" stroke="#f59e0b" stroke-width="1.5"/>
+    <text x="76" y="325" class="t">4 · Pin it somewhere you control</text>
+    <text x="76" y="341" class="s">pin-cid.mjs against Pinata, or upload the folder</text>
+    <text x="345" y="332" class="s">re-pinning by CID needs a paid Octopin plan</text>
+
+    <rect x="60" y="382" width="270" height="48" rx="6" fill="none" stroke="#3b82f6" stroke-width="1.5"/>
+    <text x="76" y="403" class="t">5 · Repoint the name</text>
+    <text x="76" y="419" class="s">set-contenthash.mjs with the owner key</text>
+    <text x="345" y="410" class="s">without the key the name cannot move; the CID still serves</text>
+
+    <rect x="60" y="460" width="270" height="48" rx="6" fill="none" stroke="#d1d5db" stroke-width="1.5"/>
+    <text x="76" y="481" class="t">6 · Gateways if eth.limo fails</text>
+    <text x="76" y="497" class="s">same CID, different host</text>
+    <text x="345" y="488" class="s">Brave, Opera and Freedom resolve .eth without a gateway</text>
+
+    <g class="st" marker-end="url(#ar2)">
+      <line x1="195" y1="118" x2="195" y2="144"/>
+      <line x1="195" y1="196" x2="195" y2="222"/>
+      <line x1="195" y1="274" x2="195" y2="300"/>
+      <line x1="195" y1="352" x2="195" y2="378"/>
+      <line x1="195" y1="430" x2="195" y2="456"/>
+    </g>
+
+    <rect x="60" y="540" width="600" height="78" rx="6" fill="none" stroke="#ef4444" stroke-width="1.5"/>
+    <text x="76" y="562" class="t">What cannot be recovered</text>
+    <text x="76" y="582" class="s">The database. Submissions, comments, reactions and the moderation log live in Supabase only.</text>
+    <text x="76" y="599" class="s">The service-role key is not public; the anon key can be found in the bundle but is RLS-scoped.</text>
+    <text x="76" y="613" class="s">The owner key cannot be reconstructed. Lose it and step 5 is closed forever.</text>
+
+    <text x="60" y="648" class="s">do step 2 before step 4 — a copy on disk beats a promise from a provider</text>
+  </g>
+</svg>
