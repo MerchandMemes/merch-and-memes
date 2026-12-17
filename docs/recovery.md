@@ -1,5 +1,6 @@
 Recovery procedure
 How to preserve or rebuild this archive without the project's cooperation.
+Diagram: docs/infrastructure.svg
 
 Two different jobs. Preserving what already exists needs nothing private and
 takes minutes. Rebuilding it from source needs database access. Do the first
